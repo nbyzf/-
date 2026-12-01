@@ -1,0 +1,51 @@
+name: Build ScreenCapture
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Extract source
+        run: Expand-Archive -Path "云端编译_上传包.zip" -DestinationPath "src" -Force
+
+      - name: Build Yoga
+        run: msbuild src\Ling\yoga\yoga.vcxproj /p:Configuration=Release /p:Platform=x64 /p:SolutionDir="${{ github.workspace }}\src\Ling\" /m /v:minimal
+
+      - name: Build Ling
+        run: msbuild src\Ling\Ling.vcxproj /p:Configuration=Release /p:Platform=x64 /p:SolutionDir="${{ github.workspace }}\src\Ling\" /m /v:minimal
+
+      - name: Verify libs
+        run: |
+          if (-not (Test-Path "src\Ling\x64\Release\Ling.lib")) { throw "Ling.lib missing" }
+          if (-not (Test-Path "src\Ling\x64\Release\Yoga.lib")) { throw "Yoga.lib missing" }
+
+      - name: Build ScreenCapture
+        run: msbuild src\ScreenCapture\Src\ScreenCapture.vcxproj /p:Configuration=Release /p:Platform=x64 /m /v:minimal
+
+      - name: Download OCR plugin
+        run: |
+          New-Item -ItemType Directory -Force -Path "out" | Out-Null
+          try {
+            Invoke-WebRequest -Uri "https://github.com/xland/ImageReader/releases/download/1.0.2/ImageReader.exe" -OutFile "out\ImageReader.exe" -TimeoutSec 180 -UseBasicParsing
+            if ((Get-Item "out\ImageReader.exe").Length -lt 20000000) { Remove-Item "out\ImageReader.exe" }
+          } catch { Write-Warning "OCR plugin skipped" }
+
+      - name: Assemble
+        run: |
+          Copy-Item "src\ScreenCapture\Src\x64\Release\ScreenCapture.exe" "out\ScreenCapture.exe" -Force
+          Copy-Item "src\ScreenCapture\Lang" "out\Lang" -Recurse -Force
+          Copy-Item "src\ScreenCapture\改动说明.txt" "out\改动说明.txt" -Force
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: ScreenCapture_customized
+          path: out
+          if-no-files-found: error
