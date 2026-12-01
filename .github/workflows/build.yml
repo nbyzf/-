@@ -48,6 +48,21 @@ jobs:
           if (-not (Test-Path "src\Ling\x64\Release\Ling.lib")) { throw "Ling.lib missing" }
           if (-not (Test-Path "src\Ling\x64\Release\Yoga.lib")) { throw "Yoga.lib missing" }
 
+      # 修复 3：VideoGif.hpp 引用缺失的 gifski.h，改用内置的 cgif 版 createGif2
+      - name: Patch gifski -> cgif
+        run: |
+          $p = "src\ScreenCapture\Src\Win\VideoGif.hpp"
+          $c = Get-Content -Raw -Encoding UTF8 $p
+          $c = $c.Replace("#include `"gifski.h`"", "")
+          $c = $c.Replace("inline void createGif(GifParam* param) {", "#if 0`n    inline void createGif(GifParam* param) {")
+          $c = $c.Replace("inline void createGif2(GifParam* param) {", "#endif`n    inline void createGif2(GifParam* param) {")
+          [System.IO.File]::WriteAllText((Resolve-Path $p), $c, [System.Text.UTF8Encoding]::new($false))
+          $p2 = "src\ScreenCapture\Src\Win\CapVideo.cpp"
+          $c2 = Get-Content -Raw -Encoding UTF8 $p2
+          $c2 = $c2.Replace("VideoGif::createGif(", "VideoGif::createGif2(")
+          [System.IO.File]::WriteAllText((Resolve-Path $p2), $c2, [System.Text.UTF8Encoding]::new($false))
+          Write-Host "patched gifski -> cgif"
+
       - name: Build ScreenCapture
         run: msbuild src\ScreenCapture\Src\ScreenCapture.vcxproj /p:Configuration=Release /p:Platform=x64 /m /v:minimal
 
