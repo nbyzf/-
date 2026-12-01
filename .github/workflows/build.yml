@@ -26,6 +26,17 @@ jobs:
             Write-Host "patched: $p"
           }
 
+      # 修复 2：Util.h 里内层 lambda 没捕获 chars，新版 MSVC 报 C3493
+      - name: Patch lambda capture bug
+        run: |
+          $p = "src\Ling\include\Util.h"
+          $c = Get-Content -Raw -Encoding UTF8 $p
+          $c = $c.Replace("constexpr auto gen = [](size_t i, size_t idx)", "constexpr auto gen = [chars](size_t i, size_t idx)")
+          [System.IO.File]::WriteAllText((Resolve-Path $p), $c, [System.Text.UTF8Encoding]::new($false))
+          $check = Get-Content -Raw -Encoding UTF8 $p
+          if ($check -match 'gen = \[\]\(size_t i') { throw "lambda patch failed" }
+          Write-Host "patched lambda capture in Util.h"
+
       - name: Build Yoga
         run: msbuild src\Ling\yoga\yoga.vcxproj /p:Configuration=Release /p:Platform=x64 /p:SolutionDir="${{ github.workspace }}\src\Ling\" /m /v:minimal
 
