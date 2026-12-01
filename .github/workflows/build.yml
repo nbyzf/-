@@ -15,6 +15,17 @@ jobs:
       - name: Extract source
         run: Expand-Archive -Path "云端编译_上传包.zip" -DestinationPath "src" -Force
 
+      # 关键修复：云端只有 VS2022(v143)，把源码里的 v145 全部替换掉
+      - name: Patch toolset v145 -> v143
+        run: |
+          Get-ChildItem -Path src -Recurse -Filter *.vcxproj | ForEach-Object {
+            $p = $_.FullName
+            $c = Get-Content -Raw -Encoding UTF8 $p
+            $c = $c -replace 'v145', 'v143'
+            [System.IO.File]::WriteAllText($p, $c, [System.Text.UTF8Encoding]::new($false))
+            Write-Host "patched: $p"
+          }
+
       - name: Build Yoga
         run: msbuild src\Ling\yoga\yoga.vcxproj /p:Configuration=Release /p:Platform=x64 /p:SolutionDir="${{ github.workspace }}\src\Ling\" /m /v:minimal
 
